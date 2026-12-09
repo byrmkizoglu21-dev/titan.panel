@@ -50,7 +50,7 @@ function setOnline(ok) {
   var b = $("statusBadge");
   var dot = $("vdsDot");
   if (b) {
-    b.textContent = ok ? "BAĞLI" : "BAĞLANTI YOK";
+    b.textContent = ok ? "BAĞLANTI VAR" : "BAĞLANTI YOK";
     b.className = "status-tag " + (ok ? "online" : "offline");
   }
   if (dot) {
@@ -262,7 +262,6 @@ function loadDashboard() {
     });
 }
 
-/* ==================== SESLİ ASİSTAN ==================== */
 function setWaveActive(active) {
   var w = $("waveVisual");
   if (!w) return;
@@ -508,7 +507,6 @@ function startVoiceRecognition() {
   }
 }
 
-/* ==================== KUYRUK, SİPARİŞ, RAPOR, AYAR ==================== */
 function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(
@@ -612,4 +610,398 @@ function loadQueue() {
     .catch(function (err) {
       setOnline(false);
       if ($("queueSummary")) $("queueSummary").textContent = "Hata oluştu";
-      writeLog("Kuyruk
+      writeLog("Kuyruk hatası: " + err.message);
+    });
+}
+
+function queueAction(tip, no, islem) {
+  apiReq("/api/queue/" + tip + "/" + no + "/" + islem, "POST")
+    .then(function () {
+      writeLog("#" + no + " (" + tip + ") -> " + islem);
+      loadQueue();
+      loadDashboard();
+    })
+    .catch(function (err) {
+      writeLog("İşlem hatası: " + err.message);
+    });
+}
+
+function loadOrders() {
+  var q = encodeURIComponent($("orderSearchInput") ? $("orderSearchInput").value.trim() : "");
+  var durum = encodeURIComponent(currentOrderStatus);
+  if ($("ordersList")) {
+    $("ordersList").innerHTML = '<div class="hud-card"><div class="muted-sm">Siparişler yükleniyor...</div></div>';
+  }
+  apiReq("/api/orders?q=" + q + "&durum=" + durum + "&limit=50")
+    .then(function (data) {
+      setOnline(true);
+      var list = data.liste || [];
+      if (!list.length) {
+        if ($("ordersList")) {
+          $("ordersList").innerHTML = '<div class="hud-card"><div class="muted-sm">Kayıt bulunamadı.</div></div>';
+        }
+        return;
+      }
+      var html = "";
+      for (var i = 0; i < list.length; i++) {
+        var o = list[i];
+        html +=
+          '<div class="item-card" onclick="openOrderModal(\'' +
+          o.siparis_no +
+          "')\">" +
+          '<div class="item-head"><div><div class="item-title">#' +
+          o.siparis_no +
+          " · " +
+          escapeHtml(o.alici || "") +
+          "</div>" +
+          '<div class="item-sub">' +
+          escapeHtml(o.tarih || "-") +
+          " · " +
+          escapeHtml(o.telefon || "-") +
+          " · KP: " +
+          escapeHtml(o.takip || "Yok") +
+          "</div></div>" +
+          '<span class="status-tag online">' +
+          escapeHtml(o.durum || "") +
+          "</span></div>" +
+          '<div class="item-sub">Ödeme: ' +
+          fmtMoney(o.odeme) +
+          " | Kâr: " +
+          fmtMoney(o.kar) +
+          "</div></div>";
+      }
+      if ($("ordersList")) $("ordersList").innerHTML = html;
+    })
+    .catch(function (err) {
+      setOnline(false);
+      writeLog("Sipariş listesi hatası: " + err.message);
+    });
+}
+
+function openOrderModal(no) {
+  if ($("modalTitle")) $("modalTitle").textContent = "Sipariş #" + no;
+  if ($("modalBody")) $("modalBody").innerHTML = '<div class="muted-sm">Detay yükleniyor...</div>';
+  if ($("orderModal")) $("orderModal").classList.remove("hidden");
+
+  apiReq("/api/orders/" + no)
+    .then(function (d) {
+      var riskTxt = d.risk && d.risk.length ? "🚨 Risk: " + d.risk.join(", ") : "✅ Geçmiş temiz";
+      var gecmisArr = [];
+      for (var i = 0; i < (d.gecmis || []).length; i++) {
+        var g = d.gecmis[i];
+        gecmisArr.push("• " + g.degisiklik_tarihi + ": " + g.onceki_durum + " → " + g.yeni_durum);
+      }
+      var gecmisTxt = gecmisArr.length ? gecmisArr.join("\n") : "Kayıt yok";
+      if ($("modalBody")) {
+        $("modalBody").innerHTML =
+          "<div><strong>Alıcı:</strong> " + escapeHtml(d.alici || "") + " (" + escapeHtml(d.telefon || "-") + ")</div>" +
+          "<div><strong>Ürün:</strong> " + escapeHtml(d.urun || "-") + "</div>" +
+          "<div><strong>Durum:</strong> " + escapeHtml(d.durum || "") + " (" + escapeHtml(d.guncel_durum || "") + " / " + escapeHtml(d.kargo_durumu || "") + ")</div>" +
+          "<div><strong>Takip No:</strong> " + escapeHtml(d.takip || "-") + "</div>" +
+          "<div><strong>Ödeme / Kâr:</strong> " + fmtMoney(d.odeme) + " / " + fmtMoney(d.kar) + "</div>" +
+          "<div><strong>Risk:</strong> " + escapeHtml(riskTxt) + "</div>" +
+          '<div class="msg-preview">' + escapeHtml(gecmisTxt) + "</div>";
+      }
+    })
+    .catch(function (err) {
+      if ($("modalBody")) $("modalBody").innerHTML = '<div class="muted-sm">Detay alınamadı: ' + escapeHtml(err.message) + "</div>";
+    });
+}
+
+function closeOrderModal() {
+  if ($("orderModal")) $("orderModal").classList.add("hidden");
+}
+
+function loadReport() {
+  if ($("reportCard")) $("reportCard").innerHTML = '<div class="muted-sm">Rapor yükleniyor...</div>';
+  apiReq("/api/reports?donem=" + encodeURIComponent(currentReportPeriod))
+    .then(function (r) {
+      setOnline(true);
+      var c = r.sayac || {};
+      if ($("reportCard")) {
+        $("reportCard").innerHTML =
+          '<div class="item-title mb-8">Dönem: ' +
+          escapeHtml((r.donem || currentReportPeriod).toUpperCase()) +
+          "</div>" +
+          '<div class="item-sub">Toplam Sipariş: <strong>' + (c.toplam || 0) + "</strong> · Teslim: <strong>" + (c.teslim || 0) + "</strong> · İptal: <strong>" + (c.iptal || 0) + "</strong> · İade: <strong>" + (c.iade || 0) + "</strong></div>" +
+          '<div class="item-sub mt-10">Brüt Ciro: <strong>' + fmtMoney(r.ciro) + "</strong> · Net Kâr: <strong>" + fmtMoney(r.net_kar) + "</strong></div>";
+      }
+
+      var seri = r.seri || [];
+      var maxVal = 1;
+      for (var i = 0; i < seri.length; i++) {
+        var v = Number(seri[i].siparis || 0);
+        if (v > maxVal) maxVal = v;
+      }
+
+      var barsHtml = "";
+      for (var j = 0; j < seri.length; j++) {
+        var item = seri[j];
+        var val = Number(item.siparis || 0);
+        var pct = Math.max(8, Math.round((val / maxVal) * 85));
+        barsHtml +=
+          '<div class="bar-col">' +
+          '<div class="bar-fill" style="height:' + pct + '%" title="' + val + ' sipariş"></div>' +
+          '<span class="bar-lbl">' + escapeHtml(item.etiket || item.tarih || "") + "</span>" +
+          "</div>";
+      }
+      if ($("chartBars")) {
+        $("chartBars").innerHTML = barsHtml || '<div class="muted-sm">Seri verisi yok.</div>';
+      }
+    })
+    .catch(function (err) {
+      setOnline(false);
+      if ($("reportCard")) $("reportCard").innerHTML = '<div class="muted-sm">Rapor alınamadı.</div>';
+      writeLog("Rapor hatası: " + err.message);
+    });
+}
+
+function loadHealth() {
+  if ($("healthBox")) $("healthBox").textContent = "Kontrol ediliyor...";
+  apiReq("/api/health")
+    .then(function (h) {
+      setOnline(true);
+      if ($("healthBox")) $("healthBox").textContent = JSON.stringify(h, null, 2);
+    })
+    .catch(function (err) {
+      setOnline(false);
+      if ($("healthBox")) $("healthBox").textContent = "Bağlantı hatası: " + err.message;
+      writeLog("Sağlık kontrolü hatası: " + err.message);
+    });
+}
+
+function bindEvents() {
+  if (appInitialized) return;
+  appInitialized = true;
+
+  var navItems = document.querySelectorAll("#bottomNav .nav-item");
+  for (var i = 0; i < navItems.length; i++) {
+    navItems[i].addEventListener("click", function () {
+      switchTab(this.getAttribute("data-tab"));
+    });
+  }
+
+  if ($("btnYenileTop")) {
+    $("btnYenileTop").addEventListener("click", function () {
+      switchTab(currentTab);
+    });
+  }
+  if ($("btnYenile")) {
+    $("btnYenile").addEventListener("click", function () {
+      loadDashboard();
+      writeLog("Panel manuel yenilendi.");
+    });
+  }
+  if ($("btnTara")) {
+    $("btnTara").addEventListener("click", function () {
+      writeLog("Tarama başlatma isteği gönderiliyor...");
+      apiReq("/api/scan/start", "POST", {})
+        .then(function (r) {
+          writeLog((r && r.mesaj) || "Tarama başlatıldı.");
+          setTimeout(loadDashboard, 1000);
+        })
+        .catch(function (err) {
+          writeLog("Tarama başlatılamadı: " + err.message);
+        });
+    });
+  }
+  if ($("btnDurdur")) {
+    $("btnDurdur").addEventListener("click", function () {
+      writeLog("Tarama durdurma isteği gönderiliyor...");
+      apiReq("/api/scan/stop", "POST", {})
+        .then(function (r) {
+          writeLog((r && r.mesaj) || "Tarama durduruldu.");
+          setTimeout(loadDashboard, 1000);
+        })
+        .catch(function (err) {
+          writeLog("Tarama durdurulamadı: " + err.message);
+        });
+    });
+  }
+
+  var qCards = document.querySelectorAll(".q-card[data-open-queue]");
+  for (var q = 0; q < qCards.length; q++) {
+    qCards[q].addEventListener("click", function () {
+      currentQueue = this.getAttribute("data-open-queue") || "yola";
+      switchTab("queues");
+    });
+  }
+
+  if ($("btnQuickOrders")) {
+    $("btnQuickOrders").addEventListener("click", function () {
+      switchTab("orders");
+    });
+  }
+  if ($("btnQuickReports")) {
+    $("btnQuickReports").addEventListener("click", function () {
+      switchTab("reports");
+    });
+  }
+  if ($("btnExcelDownload")) {
+    $("btnExcelDownload").addEventListener("click", function () {
+      var url = getCleanUrl() + "/api/export/excel";
+      writeLog("Excel indirme bağlantısı açılıyor: " + url);
+      window.open(url, "_blank");
+    });
+  }
+
+  if ($("btnVoiceListen")) {
+    $("btnVoiceListen").addEventListener("click", startVoiceRecognition);
+  }
+  if ($("btnVoiceSpeak")) {
+    $("btnVoiceSpeak").addEventListener("click", function () {
+      var summary = buildSummarySpeech();
+      setVoiceStatus("ÖZET OKUNUYOR", summary);
+      speakText(summary);
+    });
+  }
+  if ($("btnVoiceStop")) {
+    $("btnVoiceStop").addEventListener("click", function () {
+      stopSpeaking();
+      setVoiceStatus("HAZIR", "Sesli yanıt durduruldu.");
+    });
+  }
+  if ($("btnVoiceSend")) {
+    $("btnVoiceSend").addEventListener("click", function () {
+      var val = $("voiceCmdInput") ? $("voiceCmdInput").value : "";
+      if (val && val.trim()) {
+        handleVoiceCommand(val.trim());
+        $("voiceCmdInput").value = "";
+      }
+    });
+  }
+  if ($("voiceCmdInput")) {
+    $("voiceCmdInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (this.value && this.value.trim()) {
+          handleVoiceCommand(this.value.trim());
+          this.value = "";
+        }
+      }
+    });
+  }
+
+  var vChips = document.querySelectorAll("#voiceQuickChips .filter-chip");
+  for (var vc = 0; vc < vChips.length; vc++) {
+    vChips[vc].addEventListener("click", function () {
+      var cmd = this.getAttribute("data-vcmd");
+      if (cmd) handleVoiceCommand(cmd);
+    });
+  }
+
+  var qChips = document.querySelectorAll("#queueChips .filter-chip");
+  for (var k = 0; k < qChips.length; k++) {
+    qChips[k].addEventListener("click", function () {
+      currentQueue = this.getAttribute("data-q") || "yola";
+      syncQueueChipState();
+      loadQueue();
+    });
+  }
+  if ($("showDoneToggle")) {
+    $("showDoneToggle").addEventListener("change", loadQueue);
+  }
+
+  if ($("orderSearchBtn")) {
+    $("orderSearchBtn").addEventListener("click", loadOrders);
+  }
+  if ($("orderSearchInput")) {
+    $("orderSearchInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadOrders();
+      }
+    });
+  }
+  var stChips = document.querySelectorAll("#orderStatusChips .filter-chip");
+  for (var s = 0; s < stChips.length; s++) {
+    stChips[s].addEventListener("click", function () {
+      for (var x = 0; x < stChips.length; x++) stChips[x].classList.remove("active");
+      this.classList.add("active");
+      currentOrderStatus = this.getAttribute("data-durum") || "";
+      loadOrders();
+    });
+  }
+
+  var rSegs = document.querySelectorAll("#reportSegs .seg-btn");
+  for (var r = 0; r < rSegs.length; r++) {
+    rSegs[r].addEventListener("click", function () {
+      for (var y = 0; y < rSegs.length; y++) rSegs[y].classList.remove("active");
+      this.classList.add("active");
+      currentReportPeriod = this.getAttribute("data-donem") || "bugun";
+      loadReport();
+    });
+  }
+
+  if ($("toggleKeyBtn")) {
+    $("toggleKeyBtn").addEventListener("click", function () {
+      var inp = $("apiKeyInput");
+      if (!inp) return;
+      if (inp.type === "password") {
+        inp.type = "text";
+        this.textContent = "Gizle";
+      } else {
+        inp.type = "password";
+        this.textContent = "Göster";
+      }
+    });
+  }
+  if ($("saveBtn")) {
+    $("saveBtn").addEventListener("click", function () {
+      var u = getCleanUrl();
+      var k = getCleanKey();
+      localStorage.setItem(STORAGE_URL, u);
+      localStorage.setItem(STORAGE_KEY, k);
+      writeLog("Ayarlar kaydedildi -> " + u);
+      loadDashboard();
+    });
+  }
+  if ($("pingBtn")) {
+    $("pingBtn").addEventListener("click", function () {
+      writeLog("Ping gönderiliyor...");
+      loadHealth();
+    });
+  }
+  if ($("btnBackup")) {
+    $("btnBackup").addEventListener("click", function () {
+      writeLog("Yedek alınıyor...");
+      apiReq("/api/backup", "POST", {})
+        .then(function (res) {
+          writeLog("Yedek tamamlandı: " + ((res && res.mesaj) || "OK"));
+        })
+        .catch(function (err) {
+          writeLog("Yedek hatası: " + err.message);
+        });
+    });
+  }
+  if ($("btnHealth")) {
+    $("btnHealth").addEventListener("click", loadHealth);
+  }
+  if ($("clearLogBtn")) {
+    $("clearLogBtn").addEventListener("click", function () {
+      if ($("logBox")) $("logBox").textContent = "";
+    });
+  }
+
+  if ($("closeModalBtn")) {
+    $("closeModalBtn").addEventListener("click", closeOrderModal);
+  }
+  if ($("orderModal")) {
+    $("orderModal").addEventListener("click", function (e) {
+      if (e.target === $("orderModal")) closeOrderModal();
+    });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  if ($("baseUrlInput")) {
+    $("baseUrlInput").value = localStorage.getItem(STORAGE_URL) || DEFAULT_URL;
+  }
+  if ($("apiKeyInput")) {
+    $("apiKeyInput").value = localStorage.getItem(STORAGE_KEY) || EMBEDDED_API_KEY || "";
+  }
+  bindEvents();
+  switchTab("panel");
+  setVoiceStatus("JS AKTİF", "Asistan ve buton motoru bağlandı. Komut verebilirsin.");
+  writeLog("Titan HUD & Sesli Asistan hazır.");
+});
