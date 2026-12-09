@@ -58,6 +58,88 @@ jobs:
           }
           '
 
+      - name: Inject Native Android TTS bridge into MainActivity
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = require("path");
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(full);
+              else if (entry.name === "MainActivity.java") {
+                const pkgMatch = fs.readFileSync(full, "utf8").match(/package\s+([\w.]+)\s*;/);
+                const pkgName = pkgMatch ? pkgMatch[1] : "com.titan.panel";
+                const javaCode = `package ${pkgName};
+
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.webkit.JavascriptInterface;
+import com.getcapacitor.BridgeActivity;
+import java.util.Locale;
+
+public class MainActivity extends BridgeActivity {
+  private TextToSpeech nativeTts;
+  private boolean ttsReady = false;
+
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+
+    nativeTts = new TextToSpeech(this, status -> {
+      if (status == TextToSpeech.SUCCESS) {
+        int res = nativeTts.setLanguage(new Locale("tr", "TR"));
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+          nativeTts.setLanguage(Locale.getDefault());
+        }
+        nativeTts.setSpeechRate(1.0f);
+        nativeTts.setPitch(1.0f);
+        ttsReady = true;
+      }
+    });
+
+    if (this.bridge != null && this.bridge.getWebView() != null) {
+      this.bridge.getWebView().addJavascriptInterface(new Object() {
+        @JavascriptInterface
+        public boolean speak(String text) {
+          if (text == null || text.trim().isEmpty()) return false;
+          runOnUiThread(() -> {
+            if (nativeTts != null) {
+              nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "titan_utt");
+            }
+          });
+          return ttsReady || nativeTts != null;
+        }
+
+        @JavascriptInterface
+        public void stop() {
+          runOnUiThread(() -> {
+            if (nativeTts != null) {
+              nativeTts.stop();
+            }
+          });
+        }
+      }, "TitanNativeTTS");
+    }
+  }
+
+  @Override
+  public void onDestroy() {
+    if (nativeTts != null) {
+      nativeTts.stop();
+      nativeTts.shutdown();
+    }
+    super.onDestroy();
+  }
+}
+`;
+                fs.writeFileSync(full, javaCode, "utf8");
+              }
+            }
+          }
+          walk("android/app/src/main/java");
+          '
+
       - name: Build Debug APK
         run: |
           cd android
