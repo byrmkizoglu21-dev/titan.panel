@@ -306,8 +306,28 @@ function pickTurkishVoice() {
 
 function speakText(text) {
   if (!text) return;
+  var msg = String(text);
+
+  if (window.TitanNativeTTS && typeof window.TitanNativeTTS.speak === "function") {
+    try {
+      setWaveActive(true);
+      if ($("voiceStatusText")) $("voiceStatusText").textContent = "KONUŞUYOR";
+      window.TitanNativeTTS.speak(msg);
+      writeLog("Native Android TTS ile okundu.");
+      setTimeout(function () {
+        setWaveActive(isListening);
+        if ($("voiceStatusText") && $("voiceStatusText").textContent === "KONUŞUYOR") {
+          $("voiceStatusText").textContent = isListening ? "DİNLİYOR" : "HAZIR";
+        }
+      }, Math.min(12000, Math.max(2500, msg.length * 75)));
+      return;
+    } catch (err) {
+      writeLog("Native TTS hatası: " + err.message);
+    }
+  }
+
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-    setVoiceStatus("SES YOK", "Bu cihazın WebView motorunda SpeechSynthesis kapalı. Metin yanıtı gösteriliyor: " + text);
+    setVoiceStatus("SES YOK", "Ses motoru bulunamadı. Metin yanıtı gösteriliyor: " + msg);
     writeLog("SpeechSynthesis desteklenmiyor.");
     return;
   }
@@ -318,7 +338,7 @@ function speakText(text) {
       synth.cancel();
     }
 
-    var utter = new SpeechSynthesisUtterance(String(text));
+    var utter = new SpeechSynthesisUtterance(msg);
     activeUtterance = utter;
     utter.lang = "tr-TR";
     utter.rate = 1.0;
@@ -331,39 +351,26 @@ function speakText(text) {
       if (trVoice.lang) utter.lang = trVoice.lang;
     }
 
-    var started = false;
     utter.onstart = function () {
-      started = true;
       setWaveActive(true);
       if ($("voiceStatusText")) $("voiceStatusText").textContent = "KONUŞUYOR";
-      writeLog("Sesli okuma başladı.");
     };
-
     utter.onend = function () {
       activeUtterance = null;
       setWaveActive(isListening);
       if ($("voiceStatusText")) $("voiceStatusText").textContent = isListening ? "DİNLİYOR" : "HAZIR";
-      writeLog("Sesli okuma bitti.");
     };
-
     utter.onerror = function (e) {
       activeUtterance = null;
       setWaveActive(false);
       var errType = (e && e.error) || "bilinmeyen";
-      if ($("voiceStatusText")) $("voiceStatusText").textContent = "SES HATASI";
-      writeLog("TTS hata (" + errType + ") — cihazda Türkçe TTS ses paketi ve medya sesi açık mı kontrol et.");
+      writeLog("TTS hata (" + errType + ").");
     };
 
     if (synth.paused && typeof synth.resume === "function") {
       synth.resume();
     }
     synth.speak(utter);
-
-    setTimeout(function () {
-      if (!started && activeUtterance === utter) {
-        writeLog("TTS tetiklendi ancak ses başlangıcı (onstart) gelmedi; cihazda Türkçe TTS ses motorunu kontrol et.");
-      }
-    }, 1200);
   } catch (err) {
     setWaveActive(false);
     writeLog("Sesli okuma istisnası: " + err.message);
@@ -371,6 +378,11 @@ function speakText(text) {
 }
 
 function stopSpeaking() {
+  try {
+    if (window.TitanNativeTTS && typeof window.TitanNativeTTS.stop === "function") {
+      window.TitanNativeTTS.stop();
+    }
+  } catch (_) {}
   try {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   } catch (_) {}
@@ -832,15 +844,6 @@ function loadHealth() {
 function bindEvents() {
   if (appInitialized) return;
   appInitialized = true;
-
-  if ("speechSynthesis" in window && typeof window.speechSynthesis.getVoices === "function") {
-    try {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = function () {
-        window.speechSynthesis.getVoices();
-      };
-    } catch (_) {}
-  }
 
   var navItems = document.querySelectorAll("#bottomNav .nav-item");
   for (var i = 0; i < navItems.length; i++) {
