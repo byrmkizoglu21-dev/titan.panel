@@ -1,0 +1,12 @@
+{
+  "appId": "com.titankilif.panel",
+  "appName": "Titan Panel",
+  "webDir": "www",
+  "server": {
+    "cleartext": true,
+    "androidScheme": "http"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
