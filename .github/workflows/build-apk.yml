@@ -40,17 +40,21 @@ jobs:
       - name: Sync web assets to Android
         run: npx cap sync android
 
-      - name: Enable cleartext traffic in AndroidManifest
+      - name: Enable cleartext traffic and mic permission in AndroidManifest
         run: |
           node -e '
           const fs = require("fs");
           const p = "android/app/src/main/AndroidManifest.xml";
           if (fs.existsSync(p)) {
             let xml = fs.readFileSync(p, "utf8");
+            if (!xml.includes("android.permission.RECORD_AUDIO")) {
+              xml = xml.replace("<manifest", "<manifest xmlns:tools=\"http://schemas.android.com/tools\"");
+              xml = xml.replace("<application", "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n\n  <application");
+            }
             if (!xml.includes("android:usesCleartextTraffic")) {
               xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
-              fs.writeFileSync(p, xml, "utf8");
             }
+            fs.writeFileSync(p, xml, "utf8");
           }
           '
 
