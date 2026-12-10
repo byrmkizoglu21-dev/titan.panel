@@ -1,10 +1,10 @@
 {
-  "appId": "com.titankilif.panel",
-  "appName": "Titan Panel",
+  "appId": "com.titankilif.hud",
+  "appName": "Titan HUD",
   "webDir": "www",
   "server": {
-    "cleartext": true,
-    "androidScheme": "http"
+    "androidScheme": "http",
+    "cleartext": true
   },
   "android": {
     "allowMixedContent": true
