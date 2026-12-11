@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TITAN QUANTUM OS 2076</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="quantum-space">
+  <canvas id="starfieldCanvas" class="space-canvas"></canvas>
+  <canvas id="coreCanvas" class="core-canvas"></canvas>
+  <div class="horizon-grid"></div>
+  <div class="vignette-layer"></div>
+
+  <div class="quantum-hud">
+    <!-- Üst Uzaysal Telemetri Şeridi -->
+    <header class="q-topbar">
+      <div class="q-identity">
+        <span class="q-pulse" id="linkPulse"></span>
+        <div>
+          <div class="q-title">TITAN QUANTUM OS // 2076</div>
+          <div class="q-sub" id="linkSub">VDS KÖPRÜSÜ • 100.88.159.32:5000</div>
+        </div>
+      </div>
+
+      <div class="q-top-actions">
+        <button id="btnVoiceMaster" class="q-pill active-pill" title="Konuşan Sesli Asistan">🔊 SESLİ AI</button>
+        <button id="btnQuickBrief" class="q-pill" title="Genel Raporu Sesli Oku">🎙️ OKU</button>
+      </div>
+    </header>
+
+    <!-- GÖRÜNÜM 1: KUANTUM ÇEKİRDEK & KOMUTA -->
+    <main id="view-core" class="q-view active">
+      <section class="core-hero">
+        <div class="singularity-wrap" id="singularityWrap" title="Çekirdeğe dokun ve konuş">
+          <div class="orbital-ring r1"></div>
+          <div class="orbital-ring r2"></div>
+          <div class="orbital-ring r3"></div>
+          <div class="singularity-globe" id="singularityGlobe">
+            <div class="wave-ring"></div>
+            <div class="core-readout">
+              <div id="aiStateLabel" class="ai-state">ÇEKİRDEK HAZIR</div>
+              <div id="aiSubLabel" class="ai-sub">DOKUN VE DİNLE</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-transcript-box" id="aiTranscript">
+          Sesli kuantum asistan aktif. Genel durum, hazırlananlar, kargodakiler, iadeler veya sorunlular için komut ver.
+        </div>
+
+        <div class="voice-prompt-strip">
+          <button class="q-tag" onclick="speakCategory('all')">Genel Durum</button>
+          <button class="q-tag" onclick="speakCategory('prep')">Hazırlanıyor</button>
+          <button class="q-tag" onclick="speakCategory('ship')">Kargoda</button>
+          <button class="q-tag" onclick="speakCategory('done')">Teslim Edildi</button>
+          <button class="q-tag" onclick="speakCategory('ret')">İadeler</button>
+          <button class="q-tag" onclick="speakCategory('prob')">Sorunlular</button>
+        </div>
+      </section>
+
+      <!-- 5 Ayrı Kuantum Kategori Halkası -->
+      <section class="pods-5-grid">
+        <div class="q-pod pod-prep" onclick="jumpToCategory('prep')">
+          <span class="pod-name">HAZIRLANIYOR</span>
+          <span class="pod-count" id="qCntPrep">0</span>
+        </div>
+        <div class="q-pod pod-ship" onclick="jumpToCategory('ship')">
+          <span class="pod-name">KARGODA</span>
+          <span class="pod-count" id="qCntShip">0</span>
+        </div>
+        <div class="q-pod pod-done" onclick="jumpToCategory('done')">
+          <span class="pod-name">TESLİM EDİLDİ</span>
+          <span class="pod-count" id="qCntDone">0</span>
+        </div>
+        <div class="q-pod pod-ret" onclick="jumpToCategory('ret')">
+          <span class="pod-name">İADELER</span>
+          <span class="pod-count" id="qCntRet">0</span>
+        </div>
+        <div class="q-pod pod-prob pod-span-2" onclick="jumpToCategory('prob')">
+          <span class="pod-name">SORUNLULAR // EKSİK • HATALI • BEKLEYEN</span>
+          <span class="pod-count" id="qCntProb">0</span>
+        </div>
+      </section>
+
+      <!-- Uzaysal Komuta Tetikleyicileri -->
+      <section class="q-cmd-dock">
+        <button class="q-cmd cmd-run" onclick="runVdsCommand('run')">🚀 BOTU TETİKLE</button>
+        <button class="q-cmd cmd-sync" onclick="runVdsCommand('refresh')">🛰️ VERİ SENKRON</button>
+        <button class="q-cmd cmd-xlsx" onclick="runVdsCommand('excel')">📊 EXCEL AKTAR</button>
+        <button class="q-cmd cmd-halt" onclick="runVdsCommand('stop')">🛑 SİSTEMİ DURDUR</button>
+      </section>
+    </main>
+
+    <!-- GÖRÜNÜM 2: 5 AYRI KATEGORİ BÖLMELERİ -->
+    <section id="view-pods" class="q-view">
+      <div class="q-filter-bar">
+        <button class="q-chip active" data-filter="all" onclick="selectFilter('all', this)">TÜMÜ</button>
+        <button class="q-chip" data-filter="prep" onclick="selectFilter('prep', this)">HAZIRLANIYOR</button>
+        <button class="q-chip" data-filter="ship" onclick="selectFilter('ship', this)">KARGODA</button>
+        <button class="q-chip" data-filter="done" onclick="selectFilter('done', this)">TESLİM EDİLDİ</button>
+        <button class="q-chip" data-filter="ret" onclick="selectFilter('ret', this)">İADELER</button>
+        <button class="q-chip" data-filter="prob" onclick="selectFilter('prob', this)">SORUNLULAR</button>
+      </div>
+
+      <input id="qSearchInput" type="search" class="q-input" placeholder="Müşteri veya KP barkod taraması..." oninput="renderPodList()" />
+
+      <div id="qPodList" class="q-pod-list"></div>
+    </section>
+
+    <!-- GÖRÜNÜM 3: TELEMETRİ & LOG AKIŞI -->
+    <section id="view-telemetry" class="q-view">
+      <div class="q-telemetry-head">
+        <span class="q-section-label">UZAYSAL TELEMETRİ AKIŞI</span>
+        <button class="q-mini-btn" onclick="clearTelemetry()">TEMİZLE</button>
+      </div>
+      <div id="qTelemetryStream" class="q-stream"></div>
+    </section>
+
+    <!-- GÖRÜNÜM 4: KÖPRÜ & SES AYARLARI -->
+    <section id="view-bridge" class="q-view">
+      <div class="q-bridge-panel">
+        <div class="q-section-label">TAILSCALE VDS BAĞLANTI KÖPRÜSÜ</div>
+        <label class="q-field">
+          <span>VDS Tailscale Adresi</span>
+          <input id="qHostInput" type="text" class="q-input" value="http://100.88.159.32:5000" />
+        </label>
+        <label class="q-field">
+          <span>API Güvenlik Anahtarı</span>
+          <input id="qTokenInput" type="password" class="q-input" value="titan1234" />
+        </label>
+        <button class="q-primary-action" onclick="saveBridgeConfig()">KÖPRÜYÜ KAYDET & BAĞLAN</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Alt Yüzen Uzaysal Menü -->
+  <nav class="q-bottom-dock">
+    <button class="q-nav-item active" data-view="view-core" onclick="switchView('view-core', this)">
+      <span class="nav-ico">✦</span>
+      <span>ÇEKİRDEK</span>
+    </button>
+    <button class="q-nav-item" data-view="view-pods" onclick="switchView('view-pods', this)">
+      <span class="nav-ico">◈</span>
+      <span>BÖLMELER</span>
+    </button>
+    <button class="q-nav-item" data-view="view-telemetry" onclick="switchView('view-telemetry', this)">
+      <span class="nav-ico">◎</span>
+      <span>TELEMETRİ</span>
+    </button>
+    <button class="q-nav-item" data-view="view-bridge" onclick="switchView('view-bridge', this)">
+      <span class="nav-ico">⬡</span>
+      <span>KÖPRÜ</span>
+    </button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
