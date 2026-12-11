@@ -1,10 +1,9 @@
 const state = {
   host: localStorage.getItem("titan_api_host") || "http://100.64.0.1:5000",
-  token: localStorage.getItem("titan_api_token") || "",
+  token: localStorage.getItem("titan_api_token") || "titan1234",
   orders: []
 };
 
-// DOM Referansları
 const serverDot = document.getElementById("serverDot");
 const serverStatusText = document.getElementById("serverStatusText");
 const settingsPanel = document.getElementById("settingsPanel");
@@ -14,9 +13,12 @@ const terminalOutput = document.getElementById("terminalOutput");
 const ordersList = document.getElementById("ordersList");
 const searchOrder = document.getElementById("searchOrder");
 
-// Başlangıç değerleri
 apiHostInput.value = state.host;
 apiTokenInput.value = state.token;
+
+function cleanAscii(val) {
+  return String(val || "").replace(/[^\x20-\x7E]/g, "").trim();
+}
 
 function addLog(msg, type = "info") {
   const time = new Date().toLocaleTimeString("tr-TR");
@@ -28,12 +30,14 @@ function addLog(msg, type = "info") {
 }
 
 async function apiRequest(endpoint, method = "GET", body = null) {
-  const url = `${state.host.replace(/\/$/, "")}${endpoint}`;
+  const host = cleanAscii(state.host).replace(/\/+$/, "");
+  const token = cleanAscii(state.token) || "titan1234";
+  const url = `${host}${endpoint}`;
   const options = {
     method,
     headers: {
       "Content-Type": "application/json",
-      "X-API-Token": state.token
+      "X-API-Token": token
     }
   };
   if (body) options.body = JSON.stringify(body);
@@ -65,7 +69,7 @@ async function loadDashboardData() {
   try {
     const data = await apiRequest("/api/orders");
     state.orders = data.orders || [];
-    
+
     document.getElementById("statTotal").textContent = data.stats?.total ?? state.orders.length;
     document.getElementById("statShipping").textContent = data.stats?.shipping ?? 0;
     document.getElementById("statDelivered").textContent = data.stats?.delivered ?? 0;
@@ -88,7 +92,7 @@ function renderOrders(list) {
     const cleanPhone = (o.phone || "").replace(/\D/g, "");
     const waPhone = cleanPhone.startsWith("90") ? cleanPhone : `90${cleanPhone.replace(/^0/, "")}`;
     const waText = encodeURIComponent(`Merhaba ${o.customer}, Titan Kılıf siparişiniz (${o.kp_code || "Kargo"}) hakkında bilgilendirme: ${o.status}`);
-    
+
     return `
       <div class="order-card">
         <div class="order-top">
@@ -105,7 +109,6 @@ function renderOrders(list) {
   }).join("");
 }
 
-// Buton Eventleri
 document.getElementById("btnSettings").addEventListener("click", () => {
   settingsPanel.classList.toggle("hidden");
 });
@@ -115,8 +118,8 @@ document.getElementById("btnCloseSettings").addEventListener("click", () => {
 });
 
 document.getElementById("btnSaveSettings").addEventListener("click", async () => {
-  state.host = apiHostInput.value.trim();
-  state.token = apiTokenInput.value.trim();
+  state.host = cleanAscii(apiHostInput.value);
+  state.token = cleanAscii(apiTokenInput.value) || "titan1234";
   localStorage.setItem("titan_api_host", state.host);
   localStorage.setItem("titan_api_token", state.token);
   settingsPanel.classList.add("hidden");
@@ -175,7 +178,6 @@ searchOrder.addEventListener("input", (e) => {
   renderOrders(filtered);
 });
 
-// İlk açılış kontrolü
 (async () => {
   if (await checkServerStatus()) {
     await loadDashboardData();
